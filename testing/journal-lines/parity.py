@@ -107,8 +107,8 @@ def bank_deposit_batch(client, cfg, fx, created):
         got = client.read(line_id)
         wrong = [(k, sent[k], got.get(k)) for k in ("accountNumber", "amount", "description")
                  if got.get(k) != sent[k]]
-        if "dimensionSetLines" in sent:
-            want = sorted((d["code"], d["valueCode"]) for d in sent["dimensionSetLines"])
+        if sent["accountType"].lower() != "bank account":
+            want = sorted((d["code"], d["valueCode"]) for d in sent.get("dimensionSetLines", []))
             got_dims = client.dims(line_id)
             if got_dims != want:
                 wrong.append(("dimensionSetLines", want, got_dims))
@@ -167,6 +167,12 @@ def run(key):
                 legacy_line["dimensionSetLines"] = client.dims(legacy_id)
                 al_line["dimensionSetLines"] = client.dims(al_id)
                 ok = diff(name, legacy_line, al_line, ACCEPTED)
+                missing = [(d["code"], d["valueCode"]) for d in payload.get("dimensionSetLines", [])
+                           if (d["code"], d["valueCode"]) not in al_line["dimensionSetLines"]]
+                if missing:
+                    print(f"  FAIL  {name}: AL line lacks sent dimensions {missing}, "
+                          f"has {al_line['dimensionSetLines']}")
+                    ok = False
                 # Values the AL line must hold whatever legacy does.
                 for k, want in payload.get("_expect", {}).items():
                     if al_line.get(k) != want:

@@ -158,7 +158,9 @@ def shapes(cfg, fx):
                        dimensionSetLines=dl(("AREA", area[0])))),
             ("account with default dimension by number, conflicting DEPARTMENT sent",
              base_line(cfg, fx, accountId=None, accountNumber=acct,
-                       dimensionSetLines=dl(("DEPARTMENT", dept[0])))),
+                       dimensionSetLines=dl(("DEPARTMENT", dept[0])),
+                       _expect={"dimensionSetLines": [("DEPARTMENT", dept[0])],
+                                "shortcutDimension1Code": dept[0]})),
             ("account with default dimension by id, DEPARTMENT sent",
              base_line(cfg, fx, accountId=fx["gl_id"][acct],
                        dimensionSetLines=dl(("DEPARTMENT", dept[0])))),
@@ -201,7 +203,10 @@ def shapes(cfg, fx):
 def bank_deposit_lines(cfg, fx):
     """Alternative Payments' real shape: a pile of fee lines, the linked payments they settle,
     and one bank line — all in ONE call. The batch-atomicity stress case. The linked payments
-    carry dimensions, different ones per line, so a set landing on the wrong line shows."""
+    carry dimensions, different ones per line, and every G/L line's set is read back (empty
+    where none was sent), so a set landing on the wrong line shows. The bank line is left out:
+    it takes the bank account's default dimensions (UAE 2 CHECKING has DEPARTMENT=PROD), which
+    the standard API doesn't expose; the bank shapes diff those against legacy instead."""
     doc = uuid.uuid4()
     common = dict(journalTemplateName="GENERAL", journalBatchName=cfg["batch_name"],
                   documentNumber=str(doc)[:8], externalDocumentNumber=str(doc).replace("-", "")[:35],

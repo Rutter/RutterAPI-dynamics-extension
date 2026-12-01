@@ -183,7 +183,7 @@ Add an entry only with the reason written down. An unexplained entry is a hidden
 |---|---|---|
 | `one dimension`, `two dimensions` | both | plain G/L line, one and two codes |
 | `dimensions on a bank line` | both | dimensions land after the bank account's own defaults |
-| bank deposit batch | both | linked payments carry different sets; each line is read back |
+| bank deposit batch | both | linked payments carry different sets; every G/L line's set is checked exactly (empty where none sent); bank line skipped (bank defaults) |
 | `account with default dimension by number, another code sent` | UAE 2 | `DEPARTMENT=ADM` default merged with a sent `AREA` |
 | `account with default dimension by number, conflicting DEPARTMENT sent` | UAE 2 | sent `DEPARTMENT` against the default `ADM` |
 | `account with default dimension by id, DEPARTMENT sent` | UAE 2 | no default by id on either path; the sent code only |
@@ -201,6 +201,15 @@ Add an entry only with the reason written down. An unexplained entry is a hidden
   each call, so a second run writing to the same batch shows up as leftovers, and its cleanup
   deletes the other run's lines. That is why failure cases stay sequential and run after the
   threaded sections, and why `run_all.sh` never runs two suites on one company at once.
+- **`resolve()` needs the dimension values in `DIMENSION_VALUES`** (`harness.py`): two of each
+  of `DEPARTMENT`, `AREA`, `CUSTOMERGROUP`. Both CRONUS companies have them. A company without
+  them stops the CreateLines suite and `dim_checks.py` at setup with the missing values named;
+  adjust `DIMENSION_VALUES` to values that company has (postable, not totals) before adding it.
+- **Every dimension shape also checks the AL line holds what was sent**, so a shape where both
+  paths silently drop a dimension still fails. The bank deposit batch checks every G/L line's
+  set, including the lines sent none, which must stay empty. It skips the bank line: bank
+  accounts carry their own default dimensions (UAE 2 `CHECKING` has `DEPARTMENT=PROD`) and the
+  standard API has no `defaultDimensions` on `bankAccounts` to read them from.
 - **`pkill -f "yarn dev:web"` leaves the `ts-node src/index.ts` child holding the port.** Kill
   that pid too, and confirm with `curl localhost:$PORT/health`. Stopping the server is not in
   this skill's allowed tools — ask before killing processes.

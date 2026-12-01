@@ -2,7 +2,7 @@
 
 A/B tester for the journal-line AL blocks. Each payload is created twice in the same journal
 batch — once the way the backend does it today, once through the AL action — then both lines
-are read back off page 6407 and all 174 fields compared.
+are read back off page 6407 and all 174 fields compared, plus each line's dimension set.
 
 ```bash
 testing/journal-lines/run_all.sh <log dir>             # every suite, both companies
@@ -24,7 +24,7 @@ token per company and there is no fallback.
 | File | What it is |
 |---|---|
 | `harness.py` | operation-agnostic: the two companies, HTTP client, fixture lookup, the diff, cleanup, version check |
-| `shapes.py` | the payload catalogue and the accepted-difference map, with provenance |
+| `shapes.py` | the payload catalogue and the accepted-difference map, with provenance. Dimension shapes: one dimension, two dimensions, a bank line with a dimension, dimensions on the bank deposit batch, and the UAE 2 `62120` default (`DEPARTMENT=ADM`) with another code and with a conflicting `DEPARTMENT` sent |
 | `parity.py` | the CreateLines suite — the old-way / new-way pair, drivers, entry point |
 | `update_shapes.py` | the UpdateLines catalogue: starting lines, updates, BC rule cases, failure cases |
 | `update_parity.py` | the UpdateLines suite, same structure as `parity.py`, ending with the same-value sweep |

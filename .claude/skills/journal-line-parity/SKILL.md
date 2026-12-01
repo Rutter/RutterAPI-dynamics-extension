@@ -10,7 +10,7 @@ allowed-tools: Bash(python3 testing/journal-lines/*) Bash(testing/journal-lines/
 Creates every payload twice in the same journal batch — once the way the backend does it
 today (POST `workflowGenJournalLines`, then the bank / VAT-posting-group / tax-amount
 PATCHes), once through the AL action — reads both lines back off page 6407 and compares
-**all 174 fields**. A difference is either a deliberate fix or a regression; there is no
+**all 174 fields**, plus each line's `dimensionSetLines` as `(code, valueCode)` pairs. A difference is either a deliberate fix or a regression; there is no
 third option.
 
 On FND-3323 it caught five real bugs that code review did not, two of which appeared on only
@@ -156,7 +156,7 @@ The run ends with a `PASS`/`FAIL` per company and exits non-zero on any failure.
 
 ## Accepted differences — do not "fix" these
 
-`ACCEPTED` in `shapes.py` lists fields allowed to differ per shape. Every entry is a shape with a
+`ACCEPTED` in `shapes.py` lists fields allowed to differ per shape. All but one entry are shapes with a
 G/L balancing account (`bal account pair`, the two `bal posting groups, VAT before Gen` shapes and
 the default-dimension shapes with a G/L bal account), and they share one cause:
 
@@ -167,7 +167,26 @@ the default-dimension shapes with a G/L bal account), and they share one cause:
   the mismatched in-between state the block exists to remove.
 - **`balanceLcy`** — same cause; a display-only running balance that is never posted.
 
+One entry has a different cause: `account with default dimension by number, conflicting
+DEPARTMENT sent` (UAE 2 only) accepts `dimensionSetId`, `dimensionSetLines` and
+`shortcutDimension1Code`. The account's default gives the line `DEPARTMENT=ADM`; BC rejects the
+legacy POST of a second `DEPARTMENT` with "The dimension set line already exists" and the
+backend swallows it, so the customer's value is silently lost. `createLines` applies the sent
+value instead. That is the FND-3324 merge rule (sent code wins), a deliberate fix, accepted in
+FND-4180.
+
 Add an entry only with the reason written down. An unexplained entry is a hidden regression.
+
+## Dimension shapes
+
+| Shape | Companies | What it checks |
+|---|---|---|
+| `one dimension`, `two dimensions` | both | plain G/L line, one and two codes |
+| `dimensions on a bank line` | both | dimensions land after the bank account's own defaults |
+| bank deposit batch | both | linked payments carry different sets; each line is read back |
+| `account with default dimension by number, another code sent` | UAE 2 | `DEPARTMENT=ADM` default merged with a sent `AREA` |
+| `account with default dimension by number, conflicting DEPARTMENT sent` | UAE 2 | sent `DEPARTMENT` against the default `ADM` |
+| `account with default dimension by id, DEPARTMENT sent` | UAE 2 | no default by id on either path; the sent code only |
 
 ## Traps
 
@@ -198,8 +217,13 @@ Add an entry only with the reason written down. An unexplained entry is a hidden
 - **A new operation** (ReplaceLines only composes the others, so `replace_checks.py` tests
   the composition, not fields) is a sibling of `parity.py` and `update_parity.py`
   importing `harness`: supply its own "old way" / "new way" pair and its own shapes file.
-  The flat 174-field diff does not cover the `dimensionSetLines` sub-collection; `dim_checks.py`
-  reads it directly. It posts one balanced pair per company to check the G/L entries, so each
+  The CreateLines suite compares the `dimensionSetLines` sub-collection too (FND-4180): the
+  legacy half POSTs each dimension to the standard API's `journals(<batch>)/journalLines(<id>)/dimensionSetLines`
+  after the bank PATCH, as `setJournalLinesDimensions` does, and like the backend it logs a
+  failed POST (`note  <shape>: legacy dimension … skipped`) and carries on. Dimension values
+  come from `DIMENSION_VALUES` in `harness.py`, checked against the company by `resolve()`.
+  The UpdateLines suite does not compare dimensions; `dim_checks.py` covers them on every block,
+  including rollback and validation, which is why the CreateLines failure cases have none. It posts one balanced pair per company to check the G/L entries, so each
   run leaves two small posted entries (document `DIM…`) in the sandbox ledger.
 - **When the swaps roll out** the legacy OData path stops being production, and A/B against it
   stops meaning much. At that point record the fields per shape once and assert against the

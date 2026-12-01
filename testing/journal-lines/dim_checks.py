@@ -24,8 +24,7 @@ def dl(*pairs):
 
 
 def dims(client, line_id):
-    rows = client.call("GET", f"{client.std}/journals({client.cfg['batch_id']})/journalLines({line_id})/dimensionSetLines")["value"]
-    return sorted((r["code"], r["valueCode"]) for r in rows)
+    return client.dims(line_id)
 
 
 def check(name, ok, detail=""):

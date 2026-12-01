@@ -14,9 +14,12 @@ to survive. The three that seeded this file:
   - floatcard (CRONUS Canada): taxAreaCode "ON" + taxGroupCode FULLTAX
   - Alternative Payments:      21-line bank deposit, sourceType, lowercase "G/L account"
 
-dimensionSetLines are deliberately absent: the backend applies them through a separate
-endpoint after creation, so including them here would only diff dimensionSetId. FND-3324
-owns moving that into AL.
+Dimensions (FND-4180): the shapes send dimensionSetLines as [{code, valueCode}], the form the
+backend sends createLines (it dedupes by code first, so no shape repeats a code). The legacy
+half applies them the way setJournalLinesDimensions does, one standard-API POST per dimension
+after the line exists, and the suite compares both lines' dimension sets as well as
+dimensionSetId. Values come from fx["dim"], which resolve() checks against the company.
+Rollback and validation for bad dimensions live in dim_checks.py, not in failure_payloads.
 
 Shapes take (cfg, fx) — the company config and the fixtures resolved from the API — so the
 same catalogue retargets to any sandbox company without edits.
@@ -32,12 +35,19 @@ from harness import line_no
 # balanceLcy is the journal page's running-balance display field and is never posted.
 # Add an entry only with the reason written down; an unexplained one is a hidden regression.
 # The bal posting group shapes carry a G/L bal account too, so the same two fields differ.
+# Conflicting DEPARTMENT (FND-4180, deliberate change from FND-3324): validating the account by
+# number gives the line DEPARTMENT=ADM, BC rejects the legacy POST of a second DEPARTMENT ("The
+# dimension set line already exists") and the backend logs it and moves on, so the customer's
+# value is silently dropped. createLines replaces the default with the sent value, as FND-3324
+# decided. The set, its id and the shortcut code that follows it all differ.
 ACCEPTED = {
     "bal account pair": {"description", "balanceLcy"},
     "bal posting groups, VAT before Gen (VAT5)": {"description", "balanceLcy"},
     "bal posting groups, VAT before Gen (ZERO)": {"description", "balanceLcy"},
     "account with default dimension by id, G/L bal account": {"description", "balanceLcy"},
     "account with default dimension by number, G/L bal account": {"description", "balanceLcy"},
+    "account with default dimension by number, conflicting DEPARTMENT sent":
+        {"dimensionSetId", "dimensionSetLines", "shortcutDimension1Code"},
 }
 
 
@@ -61,10 +71,15 @@ def base_line(cfg, fx, **over):
     return {k: v for k, v in p.items() if v is not None}
 
 
+def dl(*pairs):
+    return [{"code": c, "valueCode": v} for c, v in pairs]
+
+
 def shapes(cfg, fx):
     """One line per shape, as (name, payload). Company-specific shapes are skipped where the
     company lacks the setup — USA has tax areas, UAE 2 has VAT posting groups."""
     gl2 = cfg["gl"][1]
+    dept, area, group = fx["dim"]["DEPARTMENT"], fx["dim"]["AREA"], fx["dim"]["CUSTOMERGROUP"]
     out = [
         ("expense pair: debit", base_line(cfg, fx)),
         ("expense pair: credit", base_line(cfg, fx, amount=-700.0,
@@ -85,6 +100,12 @@ def shapes(cfg, fx):
          base_line(cfg, fx, balAccountType="Bank Account", _balBankAccountNumber=cfg["bank"])),
         ("custom field passthrough", base_line(cfg, fx, onHold="RTR")),
         ("custom field date formula", base_line(cfg, fx, recurringFrequency="1M")),
+        ("one dimension", base_line(cfg, fx, dimensionSetLines=dl(("AREA", area[0])))),
+        ("two dimensions",
+         base_line(cfg, fx, dimensionSetLines=dl(("DEPARTMENT", dept[0]), ("CUSTOMERGROUP", group[0])))),
+        ("dimensions on a bank line",
+         base_line(cfg, fx, accountType="Bank Account", accountId=fx["bank_gl_id"],
+                   _bankAccountNumber=cfg["bank"], dimensionSetLines=dl(("AREA", area[1])))),
     ]
     if cfg["currency"]:
         out.append(("foreign currency + factor (Alaan)",
@@ -131,6 +152,17 @@ def shapes(cfg, fx):
         # BC's to apply and must survive on both paths.
         out.append(("account with default dimension, sent by number",
                     base_line(cfg, fx, accountId=None, accountNumber=acct)))
+        out += [
+            ("account with default dimension by number, another code sent",
+             base_line(cfg, fx, accountId=None, accountNumber=acct,
+                       dimensionSetLines=dl(("AREA", area[0])))),
+            ("account with default dimension by number, conflicting DEPARTMENT sent",
+             base_line(cfg, fx, accountId=None, accountNumber=acct,
+                       dimensionSetLines=dl(("DEPARTMENT", dept[0])))),
+            ("account with default dimension by id, DEPARTMENT sent",
+             base_line(cfg, fx, accountId=fx["gl_id"][acct],
+                       dimensionSetLines=dl(("DEPARTMENT", dept[0])))),
+        ]
         # Validating the bal account rebuilds dimensions from both accounts. Legacy validated a G/L
         # bal while Account No. was blank (bal defaults only); a bank bal it PATCHes in afterwards.
         out += [
@@ -166,9 +198,10 @@ def shapes(cfg, fx):
     return out
 
 
-def bank_deposit_lines(cfg):
+def bank_deposit_lines(cfg, fx):
     """Alternative Payments' real shape: a pile of fee lines, the linked payments they settle,
-    and one bank line — all in ONE call. The batch-atomicity stress case."""
+    and one bank line — all in ONE call. The batch-atomicity stress case. The linked payments
+    carry dimensions, different ones per line, so a set landing on the wrong line shows."""
     doc = uuid.uuid4()
     common = dict(journalTemplateName="GENERAL", journalBatchName=cfg["batch_name"],
                   documentNumber=str(doc)[:8], externalDocumentNumber=str(doc).replace("-", "")[:35],
@@ -176,10 +209,15 @@ def bank_deposit_lines(cfg):
     lines = [{**common, "lineNumber": line_no(), "accountType": "G/L account",
               "accountNumber": cfg["gl"][0], "amount": 0.5, "description": "Payment Fee"}
              for _ in range(11)]
+    dept, area, group = fx["dim"]["DEPARTMENT"], fx["dim"]["AREA"], fx["dim"]["CUSTOMERGROUP"]
+    payment_dims = [dl(("AREA", area[0])), dl(("AREA", area[1])),
+                    dl(("DEPARTMENT", dept[0]), ("CUSTOMERGROUP", group[0])),
+                    dl(("DEPARTMENT", dept[1]), ("CUSTOMERGROUP", group[1])), []]
     lines += [{**common, "lineNumber": line_no(), "accountType": "G/L account",
                "accountNumber": cfg["gl"][1], "amount": amt, "sourceType": "Bank Account",
-               "description": f"INVOICE_PAYMENT:{uuid.uuid4()}"}
-              for amt in (-234.47, -150.0, -86.51, -450.0, -137.25)]
+               "description": f"INVOICE_PAYMENT:{uuid.uuid4()}",
+               **({"dimensionSetLines": d} if d else {})}
+              for amt, d in zip((-234.47, -150.0, -86.51, -450.0, -137.25), payment_dims)]
     lines.append({**common, "lineNumber": line_no(), "accountType": "Bank account",
                   "accountNumber": cfg["bank"], "amount": 111.76, "description": "ALT No2123"})
     return lines
@@ -190,8 +228,6 @@ def failure_payloads(cfg, fx):
     return [
         ("bad accountType", [base_line(cfg, fx, accountType="Nonsense Account")]),
         ("unknown custom field", [base_line(cfg, fx, notAFieldAtAll="x")]),
-        ("nested field (dimensionSetLines)",
-         [base_line(cfg, fx, dimensionSetLines=[{"classId": "x", "template": {"code": "DEPT"}}])]),
         ("journalBatchId can't move the line", [base_line(cfg, fx, journalBatchId=str(uuid.uuid4()))]),
         ("id can't be set", [base_line(cfg, fx, id=str(uuid.uuid4()))]),
         # OData rejects over-length values; cutting an account number could land on another account.

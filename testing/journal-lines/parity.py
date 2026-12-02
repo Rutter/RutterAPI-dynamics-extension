@@ -3,8 +3,9 @@
 
 Every shape is created twice in the same journal batch: once the way createJournalLines.ts
 does it today (POST workflowGenJournalLines with the override fields stripped, then the bank
-/ VAT-posting-group / tax-amount PATCHes), once through the createLines AL action. Both lines
-are read back off page 6407 and all 174 fields compared.
+PATCH, one POST per dimension, then the VAT-posting-group / tax-amount PATCHes), once through
+the createLines AL action. Both lines are read back off page 6407 and all 174 fields compared,
+plus each line's dimension set as (code, valueCode) pairs.
 
 Mandatory after any change to the RTR Journal Line Mgt codeunit: both companies, whole suite.
 See ../../.claude/skills/journal-line-parity/SKILL.md.
@@ -21,14 +22,27 @@ from shapes import ACCEPTED, bank_deposit_lines, failure_payloads, shapes
 OVERRIDE_FIELDS = ("RTRVATAmountAPI", "RTRVatBusPostingGroupAPI", "RTRVatProdPostingGroupAPI")
 
 
-def legacy_create(client, p, created):
-    """What createJournalLines.ts does today: POST, then the follow-up PATCHes.
+def legacy_dimensions(client, line_id, dimension_lines, name):
+    """setJournalLinesDimensions: one POST per dimension on the standard API, in order. The
+    backend logs a failed POST and carries on, so this does too, leaving the line without it."""
+    for d in dimension_lines:
+        try:
+            client.call("POST", f"{client.std}/journals({client.cfg['batch_id']})"
+                                f"/journalLines({line_id})/dimensionSetLines",
+                        {"code": d["code"], "valueCode": d["valueCode"], "parentId": line_id})
+        except RuntimeError as e:
+            print(f"  note  {name}: legacy dimension {d['code']}={d['valueCode']} failed and was "
+                  f"skipped, as the backend does: {str(e)[:160]}")
+
+
+def legacy_create(client, p, created, name=""):
+    """What createJournalLines.ts does today: POST, then the follow-up PATCHes and dimension POSTs.
 
     `created` is appended to as soon as the line exists — a PATCH below can fail, and the
     line still has to be cleaned up.
     """
     body = {k: v for k, v in p.items()
-            if not k.startswith("_") and k not in OVERRIDE_FIELDS}
+            if not k.startswith("_") and k not in OVERRIDE_FIELDS and k != "dimensionSetLines"}
     line = client.call("POST", f"{client.odata}/workflowGenJournalLines", body)
     created.append(line["id"])
 
@@ -42,6 +56,9 @@ def legacy_create(client, p, created):
     if patch:
         patch["description"] = line["description"]
         line = client.call("PATCH", f"{client.odata}/workflowGenJournalLines({line['id']})", patch)
+
+    if p.get("dimensionSetLines"):
+        legacy_dimensions(client, line["id"], p["dimensionSetLines"], name)
 
     groups = {k: p[k] for k in OVERRIDE_FIELDS[1:] if k in p}
     if groups:
@@ -74,8 +91,8 @@ def al_create(client, payloads):
     return json.loads(client.action("createLines", {"linesJson": json.dumps(body)})["value"])
 
 
-def bank_deposit_batch(client, cfg, created):
-    lines = bank_deposit_lines(cfg)
+def bank_deposit_batch(client, cfg, fx, created):
+    lines = bank_deposit_lines(cfg, fx)
     try:
         ids = al_create(client, lines)
     except RuntimeError as e:
@@ -90,6 +107,11 @@ def bank_deposit_batch(client, cfg, created):
         got = client.read(line_id)
         wrong = [(k, sent[k], got.get(k)) for k in ("accountNumber", "amount", "description")
                  if got.get(k) != sent[k]]
+        if sent["accountType"].lower() != "bank account":
+            want = sorted((d["code"], d["valueCode"]) for d in sent.get("dimensionSetLines", []))
+            got_dims = client.dims(line_id)
+            if got_dims != want:
+                wrong.append(("dimensionSetLines", want, got_dims))
         if wrong:
             ok = False
             print(f"  FAIL  line {i}: " + ", ".join(f"{k} sent={s!r} got={g!r}" for k, s, g in wrong))
@@ -137,11 +159,20 @@ def run(key):
         def shape(item):
             name, payload = item
             try:
-                legacy_id = legacy_create(client, dict(payload), created)
+                legacy_id = legacy_create(client, dict(payload), created, name)
                 al_id = al_create(client, [dict(payload)])[0]
                 created.append(al_id)
                 al_line = client.read(al_id)
-                ok = diff(name, client.read(legacy_id), al_line, ACCEPTED)
+                legacy_line = client.read(legacy_id)
+                legacy_line["dimensionSetLines"] = client.dims(legacy_id)
+                al_line["dimensionSetLines"] = client.dims(al_id)
+                ok = diff(name, legacy_line, al_line, ACCEPTED)
+                missing = [(d["code"], d["valueCode"]) for d in payload.get("dimensionSetLines", [])
+                           if (d["code"], d["valueCode"]) not in al_line["dimensionSetLines"]]
+                if missing:
+                    print(f"  FAIL  {name}: AL line lacks sent dimensions {missing}, "
+                          f"has {al_line['dimensionSetLines']}")
+                    ok = False
                 # Values the AL line must hold whatever legacy does.
                 for k, want in payload.get("_expect", {}).items():
                     if al_line.get(k) != want:
@@ -156,7 +187,7 @@ def run(key):
         passed &= all(pmap(shape, shapes(cfg, fx)))
 
         print("\nbatch stress:")
-        passed &= bank_deposit_batch(client, cfg, created)
+        passed &= bank_deposit_batch(client, cfg, fx, created)
 
         print("\nfailure cases:")
         passed &= failure_cases(client, cfg, fx, created)

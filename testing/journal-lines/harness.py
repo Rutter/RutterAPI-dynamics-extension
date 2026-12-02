@@ -85,6 +85,16 @@ CONFIG = {
 IGNORED = {"id", "lineNumber", "@odata.etag", "@odata.context", "lastModifiedDatetime",
            "systemCreatedAt", "systemModifiedAt"}
 
+# Dimension values the shapes use, per code, in order of preference. resolve() keeps those the
+# company actually has; the standard API doesn't expose a value's type, so these are known
+# postable (Standard) values rather than whatever the company lists first.
+DIMENSION_VALUES = {
+    "DEPARTMENT": ("SALES", "PROD", "ADM"),
+    "AREA": ("30", "40"),
+    "CUSTOMERGROUP": ("LARGE", "SMALL"),
+    "BUSINESSGROUP": ("HOME", "OFFICE"),
+}
+
 # Keep it low: BC Online throttles concurrent requests per user.
 WORKERS = 4
 
@@ -221,6 +231,12 @@ class Client:
             out.update((l["id"], l) for l in self.call("GET", urllib.parse.quote(url, safe=":/?&=$'"))["value"])
         return out
 
+    def dims(self, line_id):
+        """The line's dimension set as sorted (code, valueCode) pairs, off the standard API."""
+        rows = self.call("GET", f"{self.std}/journals({self.cfg['batch_id']})"
+                                f"/journalLines({line_id})/dimensionSetLines")["value"]
+        return sorted((r["code"], r["valueCode"]) for r in rows)
+
     def line_ids(self):
         url = (f"{self.odata}/workflowGenJournalLines?$filter=journalBatchName eq "
                f"'{self.cfg['batch_name']}' and journalTemplateName eq 'GENERAL'&$select=id")
@@ -280,6 +296,14 @@ def resolve(client):
     if not banks:
         sys.exit(f"bank account {cfg['bank']} not found on {cfg['label']}")
     fx["bank_gl_id"] = banks[0]["accountId"]      # the G/L account behind the bank account
+
+    found = {d["code"]: {v["code"] for v in d.get("dimensionValues", [])}
+             for d in client.call("GET", f"{client.std}/dimensions?$expand=dimensionValues")["value"]}
+    fx["dim"] = {code: [v for v in wanted if v in found.get(code, ())]
+                 for code, wanted in DIMENSION_VALUES.items()}
+    short = {code: DIMENSION_VALUES[code] for code, got in fx["dim"].items() if len(got) < 2}
+    if short:
+        sys.exit(f"{cfg['label']}: dimension values missing, need two of each: {short}")
     return fx
 
 

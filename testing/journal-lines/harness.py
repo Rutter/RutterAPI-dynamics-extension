@@ -92,6 +92,7 @@ DIMENSION_VALUES = {
     "DEPARTMENT": ("SALES", "PROD", "ADM"),
     "AREA": ("30", "40"),
     "CUSTOMERGROUP": ("LARGE", "SMALL"),
+    "BUSINESSGROUP": ("HOME", "OFFICE"),
 }
 
 # Keep it low: BC Online throttles concurrent requests per user.

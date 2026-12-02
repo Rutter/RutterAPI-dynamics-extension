@@ -179,14 +179,22 @@ Add an entry only with the reason written down. An unexplained entry is a hidden
 
 ## Dimension shapes
 
-| Shape | Companies | What it checks |
+Harvested with the query under "Extending it", 30 days to 2026-12-02: 2,184 requests from 51
+connections, 191 with dimensions, from 6. Only line 0 (the G/L line) ever carries them, never a
+bank line. None combine them with `RTRVATAmountAPI` or a currency. Customer dimension codes are
+retargeted to `DEPARTMENT`, `AREA`, `CUSTOMERGROUP`, `BUSINESSGROUP` (`DIMENSION_VALUES`).
+
+| Shape | Companies | Source |
 |---|---|---|
-| `one dimension`, `two dimensions` | both | plain G/L line, one and two codes |
-| `dimensions on a bank line` | both | dimensions land after the bank account's own defaults |
-| bank deposit batch | both | linked payments carry different sets; every G/L line's set is checked exactly (empty where none sent); bank line skipped (bank defaults) |
-| `account with default dimension by number, another code sent` | UAE 2 | `DEPARTMENT=ADM` default merged with a sent `AREA` |
-| `account with default dimension by number, conflicting DEPARTMENT sent` | UAE 2 | sent `DEPARTMENT` against the default `ADM` |
-| `account with default dimension by id, DEPARTMENT sent` | UAE 2 | no default by id on either path; the sent code only |
+| `N class(es) + VAT prod group`, N = 1..4 | UAE 2 | real: 19 / 15 / 32 / 57 lines |
+| `1 class + gen and VAT posting groups` | UAE 2 | real: 67 lines, `genPostingType=Purchase` + gen bus + VAT bus/prod |
+| `2 classes + taxLiable false` | USA | real: 1 line, the one sales-tax connection sending classes |
+| `account with default dimension by number, another code sent` | UAE 2 | synthetic: `DEPARTMENT=ADM` default merged with a sent `AREA` |
+| `account with default dimension by number, conflicting DEPARTMENT sent` | UAE 2 | synthetic: sent `DEPARTMENT` against the default `ADM` (accepted, see above) |
+| `account with default dimension by id, DEPARTMENT sent` | UAE 2 | synthetic: no default by id on either path |
+| bank deposit batch | both | synthetic: deposits never send dimensions; checks each line of a many-line call gets its own set (every G/L line exact, bank line skipped) |
+
+Synthetic shapes test FND-3324's merge rule and line placement; no observed traffic sends them.
 
 ## Traps
 

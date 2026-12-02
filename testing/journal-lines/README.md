@@ -24,7 +24,7 @@ token per company and there is no fallback.
 | File | What it is |
 |---|---|
 | `harness.py` | operation-agnostic: the two companies, HTTP client, fixture lookup, the diff, cleanup, version check |
-| `shapes.py` | the payload catalogue and the accepted-difference map, with provenance. Dimension shapes: one dimension, two dimensions, a bank line with a dimension, dimensions on the bank deposit batch, and the UAE 2 `62120` default (`DEPARTMENT=ADM`) with another code and with a conflicting `DEPARTMENT` sent |
+| `shapes.py` | the payload catalogue and the accepted-difference map, with provenance. Dimension shapes are harvested from 30 days of production traffic (1–4 classes with the VAT prod group, 1 class with the gen and VAT posting groups, 2 classes with `taxLiable`); the UAE 2 `62120` default-dimension shapes and the deposit-batch dimensions are marked synthetic |
 | `parity.py` | the CreateLines suite — the old-way / new-way pair, drivers, entry point |
 | `update_shapes.py` | the UpdateLines catalogue: starting lines, updates, BC rule cases, failure cases |
 | `update_parity.py` | the UpdateLines suite, same structure as `parity.py`, ending with the same-value sweep |

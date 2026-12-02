@@ -14,8 +14,16 @@ to survive. The three that seeded this file:
   - floatcard (CRONUS Canada): taxAreaCode "ON" + taxGroupCode FULLTAX
   - Alternative Payments:      21-line bank deposit, sourceType, lowercase "G/L account"
 
-Dimensions (FND-4180): the shapes send dimensionSetLines as [{code, valueCode}], the form the
-backend sends createLines (it dedupes by code first, so no shape repeats a code). The legacy
+Dimensions (FND-4180), harvested from the same query over the 30 days to 2026-12-02: 2,184
+requests from 51 connections, 191 of them with dimensions, from 6 connections. Only line 0 (the
+G/L line) ever carries them, never a bank line. Counts per line: 1 (86), 2 (16), 3 (32), 4 (57).
+190 of the 191 also send vatProdPostingGroup; 67 add genPostingType Purchase, genBusPostingGroup
+and vatBusPostingGroup; one sends taxLiable false. None carry RTRVATAmountAPI or a currency.
+The customers' own dimension codes (BUSINESS PILLAR, PROJECT CODE, LOCAT, ...) are retargeted to
+the sandbox's DEPARTMENT, AREA, CUSTOMERGROUP and BUSINESSGROUP.
+
+The shapes send dimensionSetLines as [{code, valueCode}], the form the backend sends createLines
+(it dedupes by code first, so no shape repeats a code). The legacy
 half applies them the way setJournalLinesDimensions does, one standard-API POST per dimension
 after the line exists, and the suite compares both lines' dimension sets as well as
 dimensionSetId. Values come from fx["dim"], which resolve() checks against the company.
@@ -80,6 +88,9 @@ def shapes(cfg, fx):
     company lacks the setup — USA has tax areas, UAE 2 has VAT posting groups."""
     gl2 = cfg["gl"][1]
     dept, area, group = fx["dim"]["DEPARTMENT"], fx["dim"]["AREA"], fx["dim"]["CUSTOMERGROUP"]
+    biz = fx["dim"]["BUSINESSGROUP"]
+    classes = [("DEPARTMENT", dept[0]), ("AREA", area[0]), ("CUSTOMERGROUP", group[0]),
+               ("BUSINESSGROUP", biz[0])]
     out = [
         ("expense pair: debit", base_line(cfg, fx)),
         ("expense pair: credit", base_line(cfg, fx, amount=-700.0,
@@ -100,12 +111,6 @@ def shapes(cfg, fx):
          base_line(cfg, fx, balAccountType="Bank Account", _balBankAccountNumber=cfg["bank"])),
         ("custom field passthrough", base_line(cfg, fx, onHold="RTR")),
         ("custom field date formula", base_line(cfg, fx, recurringFrequency="1M")),
-        ("one dimension", base_line(cfg, fx, dimensionSetLines=dl(("AREA", area[0])))),
-        ("two dimensions",
-         base_line(cfg, fx, dimensionSetLines=dl(("DEPARTMENT", dept[0]), ("CUSTOMERGROUP", group[0])))),
-        ("dimensions on a bank line",
-         base_line(cfg, fx, accountType="Bank Account", accountId=fx["bank_gl_id"],
-                   _bankAccountNumber=cfg["bank"], dimensionSetLines=dl(("AREA", area[1])))),
     ]
     if cfg["currency"]:
         out.append(("foreign currency + factor (Alaan)",
@@ -136,6 +141,16 @@ def shapes(cfg, fx):
                                   balGenPostingType="Purchase", balGenBusPostingGroup=bus,
                                   balGenProdPostingGroup="MISC",
                                   _expect={"balVatProdPostingGroup": bal_vat})))
+        # Real dimension traffic (see the docstring): the G/L line of a two-line expense, with
+        # 1 to 4 classes and the VAT prod group; the counts are lines over 30 days.
+        for n, seen in ((1, 19), (2, 15), (3, 32), (4, 57)):
+            out.append((f"{n} class{'es' if n > 1 else ''} + VAT prod group ({seen} lines)",
+                        base_line(cfg, fx, vatProdPostingGroup=prod,
+                                  dimensionSetLines=dl(*classes[:n]))))
+        out.append(("1 class + gen and VAT posting groups (67 lines)",
+                    base_line(cfg, fx, genPostingType="Purchase", genBusPostingGroup=bus,
+                              vatBusPostingGroup=bus, vatProdPostingGroup=prod,
+                              dimensionSetLines=dl(classes[0]))))
     # The two restore paths: validating Account No. pulls the account's VAT setup
     # (Validate("VAT Prod. Posting Group") -> VAT %, VAT Amount, VAT Base Amount) and its
     # default dimensions (CreateDimFromDefaultDim). The old accountId path did neither, so
@@ -152,6 +167,8 @@ def shapes(cfg, fx):
         # BC's to apply and must survive on both paths.
         out.append(("account with default dimension, sent by number",
                     base_line(cfg, fx, accountId=None, accountNumber=acct)))
+        # Synthetic, not from traffic: no connection in the harvest sends a class on an account
+        # with a default dimension. These test FND-3324's merge rule (sent code wins).
         out += [
             ("account with default dimension by number, another code sent",
              base_line(cfg, fx, accountId=None, accountNumber=acct,
@@ -197,13 +214,18 @@ def shapes(cfg, fx):
         out.append(("sales tax (floatcard)",
                     base_line(cfg, fx, amount=76.83, taxAreaCode=area, taxGroupCode=group,
                               taxLiable=True, genPostingType="Purchase")))
+        # Real dimension traffic: the one sales-tax connection sending classes, 2 per line.
+        out.append(("2 classes + taxLiable false (1 line)",
+                    base_line(cfg, fx, taxLiable=False, dimensionSetLines=dl(*classes[:2]))))
     return out
 
 
 def bank_deposit_lines(cfg, fx):
     """Alternative Payments' real shape: a pile of fee lines, the linked payments they settle,
-    and one bank line — all in ONE call. The batch-atomicity stress case. The linked payments
-    carry dimensions, different ones per line, and every G/L line's set is read back (empty
+    and one bank line — all in ONE call. The batch-atomicity stress case. The dimensions on the
+    linked payments are synthetic (bank deposits never send any; the deposit mapper doesn't
+    produce them): they test that each line in a many-line call gets its own set. They differ
+    per line, and every G/L line's set is read back (empty
     where none was sent), so a set landing on the wrong line shows. The bank line is left out:
     it takes the bank account's default dimensions (UAE 2 CHECKING has DEPARTMENT=PROD), which
     the standard API doesn't expose; the bank shapes diff those against legacy instead."""

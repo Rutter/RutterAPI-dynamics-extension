@@ -24,6 +24,7 @@ permissionset 71692 "RTR Rutter API"
         page "RTR Tax Details Setup API" = X,
         codeunit "RTR Journal Line Mgt" = X,
         codeunit "RTR Suppress Apply Commit" = X,
+        codeunit "RTR Bank Feed Mgt" = X,
         page "RTR Journal Batch Actions API" = X;
 }
 #else
@@ -52,6 +53,7 @@ permissionset 71692575 "RTR Rutter API"
         page "RTR Tax Details Setup API" = X,
         codeunit "RTR Journal Line Mgt" = X,
         codeunit "RTR Suppress Apply Commit" = X,
+        codeunit "RTR Bank Feed Mgt" = X,
         page "RTR Journal Batch Actions API" = X;
 }
 #endif

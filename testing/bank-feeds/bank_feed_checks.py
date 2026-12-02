@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""importBankTransactions checks (FND-4598) on the blessed USA company.
+"""importBankTransactions checks (FND-4598) on a declared test company (default usa).
 
 Each run uses fresh transaction ids, so lines from earlier runs stay in the Rutter journal and
 never collide. Posting the journal and resending is checked by hand in the BC UI.
 
-Usage: bank_feed_checks.py
+Usage: bank_feed_checks.py [usa|uae]
 """
 import json, os, sys, urllib.parse, uuid
 
@@ -25,8 +25,8 @@ def txn(amount=100.0, **over):
                  "description": "Bank feed check", "payee": "Rutter Test", "memo": "memo"}, **over)
 
 
-def run():
-    cfg = CONFIG["usa"]
+def run(key):
+    cfg = CONFIG[key]
     print(f"\n{cfg['label']}")
     client = Client(cfg)
     check_version(client)
@@ -74,7 +74,10 @@ def run():
 
 
 if __name__ == "__main__":
-    passed = run()
+    key = sys.argv[1] if len(sys.argv) > 1 else "usa"
+    if key not in CONFIG:
+        sys.exit(f"usage: bank_feed_checks.py [{'|'.join(CONFIG)}]")
+    passed = run(key)
     print("\n" + "=" * 70)
-    print(f"{CONFIG['usa']['label']}: {'PASS' if passed else 'FAIL'}")
+    print(f"{CONFIG[key]['label']}: {'PASS' if passed else 'FAIL'}")
     sys.exit(0 if passed else 1)

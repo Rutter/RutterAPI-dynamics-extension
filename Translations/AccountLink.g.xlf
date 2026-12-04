@@ -3,6 +3,11 @@
   <file datatype="xml" source-language="en-US" target-language="en-US" original="AccountLink">
     <body>
       <group id="body">
+        <trans-unit id="Codeunit 61139176 - NamedType 883549673" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Customer ledger entry %1 has already been reversed.</source>
+          <note from="Developer" annotates="general" priority="2">%1 = Entry No.</note>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit RTR Cust. Ledger Entry Mgt - NamedType AlreadyReversedErr</note>
+        </trans-unit>
         <trans-unit id="Page 324471584 - Property 3446740159" size-unit="char" translate="yes" xml:space="preserve">
           <source>Applied Customer Entry</source>
           <note from="Developer" annotates="general" priority="2"></note>
@@ -412,6 +417,11 @@
           <source>Remaining Amount</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">Page RTR Cust. Ledger Entries API - Control remainingAmount - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Page 1877378184 - Control 3274398712 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Reversed</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">Page RTR Cust. Ledger Entries API - Control reversed - Property Caption</note>
         </trans-unit>
         <trans-unit id="Page 1877378184 - Control 2498656926 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
           <source>Sales Cr. Memo Id</source>
@@ -932,6 +942,11 @@
           <source>Customer Id</source>
           <note from="Developer" annotates="general" priority="2"></note>
           <note from="Xliff Generator" annotates="general" priority="3">TableExtension RTR Cust. Ledger Entry - Field RTR Customer Id - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="TableExtension 657456894 - Field 2254724400 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Table 2733917450">
+          <source>Deleted At</source>
+          <note from="Developer" annotates="general" priority="2"></note>
+          <note from="Xliff Generator" annotates="general" priority="3">TableExtension RTR Cust. Ledger Entry - Field RTR Deleted At - Property Caption</note>
         </trans-unit>
         <trans-unit id="TableExtension 657456894 - Field 1609750604 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve" al-object-target="Table 2733917450">
           <source>Journal Id</source>

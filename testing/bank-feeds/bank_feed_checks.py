@@ -17,7 +17,7 @@ harness.MIN_EXTENSION_VERSION = (22, 5, 0, 62)
 
 def check(name, ok, detail=""):
     print(f"  {'PASS' if ok else 'FAIL'}  {name}{': ' + str(detail) if detail and not ok else ''}")
-    return ok
+    return bool(ok)
 
 
 def txn(amount=100.0, **over):

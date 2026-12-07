@@ -6,7 +6,8 @@ codeunit 71692579 "RTR Bank Feed Mgt"
 {
     // Adds bank transactions to the bank account's open Rutter Payment Reconciliation Journal,
     // skipping any Transaction ID BC already holds. Any Error() rolls the whole call back.
-    // Returns one {transactionId, statementNo, lineNo, duplicate} per transaction, in input order.
+    // Returns one {transactionId, statementNo, lineNo, duplicate} per transaction, in input order;
+    // a duplicate also carries the existing line's date, amount, description, payee and memo.
     procedure ImportTransactions(var BankAccount: Record "Bank Account"; TransactionsJson: Text) ResultJson: Text
     var
         BankAccReconciliation: Record "Bank Acc. Reconciliation";
@@ -65,7 +66,7 @@ codeunit 71692579 "RTR Bank Feed Mgt"
             Error('%1: "amount" must be a number.', TransactionRef(TransactionIndex));
 
         Result.Add('transactionId', TransactionId);
-        if TransactionExists(BankAccReconciliation."Bank Account No.", TransactionId) then begin
+        if FindExistingLine(BankAccReconciliation."Bank Account No.", TransactionId, Result) then begin
             Result.Add('duplicate', true);
             exit;
         end;
@@ -90,7 +91,8 @@ codeunit 71692579 "RTR Bank Feed Mgt"
     end;
 
     // Open journals, posted payment reconciliations and posted bank reconciliations all keep the ID.
-    local procedure TransactionExists(BankAccountNo: Code[20]; TransactionId: Text): Boolean
+    // Adds the line found to Result; posted bank statement lines have no payee or memo.
+    local procedure FindExistingLine(BankAccountNo: Code[20]; TransactionId: Text; var Result: JsonObject): Boolean
     var
         BankAccReconciliationLine: Record "Bank Acc. Reconciliation Line";
         PostedPaymentReconLine: Record "Posted Payment Recon. Line";
@@ -98,17 +100,38 @@ codeunit 71692579 "RTR Bank Feed Mgt"
     begin
         BankAccReconciliationLine.SetRange("Bank Account No.", BankAccountNo);
         BankAccReconciliationLine.SetRange("Transaction ID", TransactionId);
-        if not BankAccReconciliationLine.IsEmpty() then
+        if BankAccReconciliationLine.FindFirst() then begin
+            AddExistingLine(Result, BankAccReconciliationLine."Statement No.", BankAccReconciliationLine."Statement Line No.", BankAccReconciliationLine."Transaction Date", BankAccReconciliationLine."Statement Amount", BankAccReconciliationLine.Description);
+            Result.Add('payee', BankAccReconciliationLine."Related-Party Name");
+            Result.Add('memo', BankAccReconciliationLine."Additional Transaction Info");
             exit(true);
+        end;
 
         PostedPaymentReconLine.SetRange("Bank Account No.", BankAccountNo);
         PostedPaymentReconLine.SetRange("Transaction ID", TransactionId);
-        if not PostedPaymentReconLine.IsEmpty() then
+        if PostedPaymentReconLine.FindFirst() then begin
+            AddExistingLine(Result, PostedPaymentReconLine."Statement No.", PostedPaymentReconLine."Statement Line No.", PostedPaymentReconLine."Transaction Date", PostedPaymentReconLine."Statement Amount", PostedPaymentReconLine.Description);
+            Result.Add('payee', PostedPaymentReconLine."Related-Party Name");
+            Result.Add('memo', PostedPaymentReconLine."Additional Transaction Info");
             exit(true);
+        end;
 
         BankAccountStatementLine.SetRange("Bank Account No.", BankAccountNo);
         BankAccountStatementLine.SetRange("Transaction ID", TransactionId);
-        exit(not BankAccountStatementLine.IsEmpty());
+        if BankAccountStatementLine.FindFirst() then begin
+            AddExistingLine(Result, BankAccountStatementLine."Statement No.", BankAccountStatementLine."Statement Line No.", BankAccountStatementLine."Transaction Date", BankAccountStatementLine."Statement Amount", BankAccountStatementLine.Description);
+            exit(true);
+        end;
+        exit(false);
+    end;
+
+    local procedure AddExistingLine(var Result: JsonObject; StatementNo: Code[20]; LineNo: Integer; TransactionDate: Date; Amount: Decimal; Description: Text)
+    begin
+        Result.Add('statementNo', StatementNo);
+        Result.Add('lineNo', LineNo);
+        Result.Add('date', Format(TransactionDate, 0, 9));
+        Result.Add('amount', Amount);
+        Result.Add('description', Description);
     end;
 
     local procedure NextLineNo(BankAccReconciliation: Record "Bank Acc. Reconciliation"): Integer

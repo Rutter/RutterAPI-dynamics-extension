@@ -53,6 +53,9 @@ def run(key):
 
     again = send(a, b)
     ok &= check("resent transactions are skipped", [r["duplicate"] for r in again] == [True, True], again)
+    ok &= check("a duplicate returns the existing line",
+                (again[0]["statementNo"], again[0]["lineNo"], again[0]["date"], again[0]["amount"], again[0]["payee"])
+                == (first[0]["statementNo"], first[0]["lineNo"], "2026-12-01", 250.5, "Rutter Test"), again)
 
     c = txn(10)
     mixed = send(a, c)

@@ -1,5 +1,10 @@
 # Releases
 
+## v22.4.0.6 — 2026-12-08
+- File: Rutter_AccountLink_22.4.0.6.app (signed, Azure Trusted Signing)
+- Submitted to Partner Center for automated validation (~3+ business days)
+- Changes: importBankTransactions action on the bank accounts API (FND-4598) to add bank feed transactions to a per-account Rutter Payment Reconciliation Journal, skipping transaction IDs Dynamics already holds and returning the existing line for duplicates; setDimensions action (FND-3324) to merge dimensions into existing journal lines, and an optional per-line dimensionSetLines on createLines/updateLines/replaceLines. Calls without dimensionSetLines behave as before.
+
 ## v22.4.0.5 — 2026-11-12
 - File: Rutter_AccountLink_22.4.0.5.app (signed, Azure Trusted Signing)
 - Submitted to Partner Center for automated validation (~3+ business days)

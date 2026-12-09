@@ -65,6 +65,14 @@ page 71692580 "RTR Bank Accounts API"
             if GLAccount.Get(BankAccPostingGroup."G/L Account No.") then;
     end;
 
+    [ServiceEnabled]
+    procedure importBankTransactions(TransactionsJson: Text): Text
+    var
+        BankFeedMgt: Codeunit "RTR Bank Feed Mgt";
+    begin
+        exit(BankFeedMgt.ImportTransactions(Rec, TransactionsJson));
+    end;
+
     var
         GLAccount: Record "G/L Account";
 }

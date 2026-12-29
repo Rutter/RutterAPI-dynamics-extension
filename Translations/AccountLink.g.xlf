@@ -8,6 +8,11 @@
           <note from="Developer" annotates="general" priority="2">%1 = Entry No.</note>
           <note from="Xliff Generator" annotates="general" priority="3">Codeunit RTR Cust. Ledger Entry Mgt - NamedType AlreadyReversedErr</note>
         </trans-unit>
+        <trans-unit id="Codeunit 61139176 - NamedType 2382569956" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Customer ledger entry %1 cannot be reversed because transaction %2 also contains other customer ledger entries, which would be reversed with it.</source>
+          <note from="Developer" annotates="general" priority="2">%1 = Entry No., %2 = Transaction No.</note>
+          <note from="Xliff Generator" annotates="general" priority="3">Codeunit RTR Cust. Ledger Entry Mgt - NamedType SharedTransactionErr</note>
+        </trans-unit>
         <trans-unit id="Page 324471584 - Property 3446740159" size-unit="char" translate="yes" xml:space="preserve">
           <source>Applied Customer Entry</source>
           <note from="Developer" annotates="general" priority="2"></note>

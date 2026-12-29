@@ -10,6 +10,7 @@ codeunit 71692580 "RTR Cust. Ledger Entry Mgt"
     begin
         if CustLedgEntry.Reversed then
             Error(AlreadyReversedErr, CustLedgEntry."Entry No.");
+        CheckOnlyCustomerEntryInTransaction(CustLedgEntry);
 
         while UnapplyNextApplication(CustLedgEntry."Entry No.") do;
 
@@ -18,6 +19,17 @@ codeunit 71692580 "RTR Cust. Ledger Entry Mgt"
         TempReversalEntry.ReverseTransaction(CustLedgEntry."Transaction No.");
 
         CustLedgEntry.Get(CustLedgEntry."Entry No.");
+    end;
+
+    local procedure CheckOnlyCustomerEntryInTransaction(CustLedgEntry: Record "Cust. Ledger Entry")
+    var
+        OtherCustLedgEntry: Record "Cust. Ledger Entry";
+    begin
+        OtherCustLedgEntry.SetCurrentKey("Transaction No.");
+        OtherCustLedgEntry.SetRange("Transaction No.", CustLedgEntry."Transaction No.");
+        OtherCustLedgEntry.SetFilter("Entry No.", '<>%1', CustLedgEntry."Entry No.");
+        if not OtherCustLedgEntry.IsEmpty() then
+            Error(SharedTransactionErr, CustLedgEntry."Entry No.", CustLedgEntry."Transaction No.");
     end;
 
     local procedure UnapplyNextApplication(EntryNo: Integer): Boolean
@@ -44,4 +56,5 @@ codeunit 71692580 "RTR Cust. Ledger Entry Mgt"
 
     var
         AlreadyReversedErr: Label 'Customer ledger entry %1 has already been reversed.', Comment = '%1 = Entry No.';
+        SharedTransactionErr: Label 'Customer ledger entry %1 cannot be reversed because transaction %2 also contains other customer ledger entries, which would be reversed with it.', Comment = '%1 = Entry No., %2 = Transaction No.';
 }

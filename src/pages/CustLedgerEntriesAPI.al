@@ -110,6 +110,10 @@ page 71692578 "RTR Cust. Ledger Entries API"
                 {
                     Caption = 'Open';
                 }
+                field(reversed; Rec.Reversed)
+                {
+                    Caption = 'Reversed';
+                }
                 field(remainingAmount; Rec."Remaining Amount")
                 {
                     Caption = 'Remaining Amount';
@@ -142,6 +146,19 @@ page 71692578 "RTR Cust. Ledger Entries API"
             GLEntry.CalcFields("Account Id");
             AccountId := GLEntry."Account Id";
         end
+    end;
+
+    [ServiceEnabled]
+    procedure unapplyAndReverse(var ActionContext: WebServiceActionContext)
+    var
+        CustLedgEntryMgt: Codeunit "RTR Cust. Ledger Entry Mgt";
+    begin
+        CustLedgEntryMgt.UnapplyAndReverse(Rec);
+
+        ActionContext.SetObjectType(ObjectType::Page);
+        ActionContext.SetObjectId(Page::"RTR Cust. Ledger Entries API");
+        ActionContext.AddEntityKey(Rec.FieldNo(SystemId), Rec.SystemId);
+        ActionContext.SetResultCode(WebServiceActionResultCode::Get);
     end;
 
     var

@@ -52,6 +52,15 @@ page 71692580 "RTR Bank Accounts API"
                 {
                     Caption = 'Account Name';
                 }
+                field(rutterAccountType; RutterAccountType)
+                {
+                    Caption = 'Rutter Account Type';
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Validate("RTR Account Type", RutterAccountType);
+                    end;
+                }
             }
         }
     }
@@ -59,10 +68,12 @@ page 71692580 "RTR Bank Accounts API"
     trigger OnAfterGetRecord()
     var
         BankAccPostingGroup: Record "Bank Account Posting Group";
+        BankAccountTypeMgt: Codeunit "RTR Bank Account Type Mgt";
     begin
         Clear(GLAccount);
         if BankAccPostingGroup.Get(Rec."Bank Acc. Posting Group") then
             if GLAccount.Get(BankAccPostingGroup."G/L Account No.") then;
+        RutterAccountType := BankAccountTypeMgt.GetAccountType(Rec);
     end;
 
     [ServiceEnabled]
@@ -75,4 +86,5 @@ page 71692580 "RTR Bank Accounts API"
 
     var
         GLAccount: Record "G/L Account";
+        RutterAccountType: Enum "RTR Account Type";
 }

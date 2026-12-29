@@ -26,6 +26,7 @@ permissionset 71692 "RTR Rutter API"
         codeunit "RTR Suppress Apply Commit" = X,
         codeunit "RTR Bank Feed Mgt" = X,
         codeunit "RTR Cust. Ledger Entry Mgt" = X,
+        codeunit "RTR Bank Account Type Mgt" = X,
         page "RTR Journal Batch Actions API" = X;
 }
 #else
@@ -56,6 +57,7 @@ permissionset 71692575 "RTR Rutter API"
         codeunit "RTR Suppress Apply Commit" = X,
         codeunit "RTR Bank Feed Mgt" = X,
         codeunit "RTR Cust. Ledger Entry Mgt" = X,
+        codeunit "RTR Bank Account Type Mgt" = X,
         page "RTR Journal Batch Actions API" = X;
 }
 #endif
